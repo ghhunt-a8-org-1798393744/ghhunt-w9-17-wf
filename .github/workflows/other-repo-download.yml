@@ -1,0 +1,54 @@
+name: Other repo download
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: label
+        required: true
+      repo:
+        description: repository owner/name
+        required: true
+      run-id:
+        description: workflow run id
+        required: true
+      artifact-name:
+        description: artifact name (optional)
+        required: false
+        default: ""
+permissions:
+  actions: read
+  contents: read
+jobs:
+  dl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Context
+        run: |
+          echo "INPUT_LABEL=${{ inputs.label }}"
+          echo "INPUT_REPO=${{ inputs.repo }}"
+          echo "INPUT_RUN_ID=${{ inputs['run-id'] }}"
+          echo "INPUT_ARTIFACT_NAME=${{ inputs['artifact-name'] }}"
+          echo "GITHUB_REPOSITORY=${{ github.repository }}"
+      - name: Download via actions/download-artifact with repository input
+        id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          repository: ${{ inputs.repo }}
+          run-id: ${{ inputs['run-id'] }}
+          name: ${{ inputs['artifact-name'] }}
+          github-token: ${{ github.token }}
+          path: otherout
+      - name: Report download outcome
+        run: |
+          echo "DOWNLOAD_STEP_OUTCOME=${{ steps.dl.outcome }}"
+          echo "DOWNLOAD_STEP_CONCLUSION=${{ steps.dl.conclusion }}"
+          ls -la otherout 2>&1 || true
+      - name: Raw REST probes with GITHUB_TOKEN
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "--- GET artifacts list input repo ---"
+          curl -sS -w "\nHTTP_STATUS=%{http_code}\n" -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ inputs.repo }}/actions/artifacts?per_page=1"
+          echo "--- GET runs list input repo ---"
+          curl -sS -w "\nHTTP_STATUS=%{http_code}\n" -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ inputs.repo }}/actions/runs?per_page=1"
