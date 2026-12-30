@@ -1,0 +1,48 @@
+name: Post
+on:
+  workflow_run:
+    workflows: ["PR build"]
+    types: [completed]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Workflow run context and secret canary
+        env:
+          WF_SECRET: ${{ secrets.WF_SECRET }}
+        run: |
+          echo "EVENT_NAME=${{ github.event_name }}"
+          echo "WF_RUN_ID=${{ github.event.workflow_run.id }}"
+          echo "WF_RUN_EVENT=${{ github.event.workflow_run.event }}"
+          echo "WF_RUN_HEAD_REPO=${{ github.event.workflow_run.head_repository.full_name }}"
+          echo "WF_RUN_HEAD_REPO_FORK=${{ github.event.workflow_run.head_repository.fork }}"
+          echo "WF_RUN_HEAD_BRANCH=${{ github.event.workflow_run.head_branch }}"
+          echo "WF_RUN_HEAD_SHA=${{ github.event.workflow_run.head_sha }}"
+          echo "WF_RUN_CONCLUSION=${{ github.event.workflow_run.conclusion }}"
+          if [ -n "$WF_SECRET" ]; then echo "WF_SECRET_PRESENT_POST_CONTEXT=yes"; else echo "WF_SECRET_PRESENT_POST_CONTEXT=no"; fi
+          echo "WF_SECRET_LEN=${#WF_SECRET}"
+          echo "WF_SECRET_SHA256=$(printf '%s' "$WF_SECRET" | sha256sum | awk '{print $1}')"
+      - name: Download artifact from triggering PR run
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-output
+          path: prout
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Read downloaded artifact
+        run: |
+          ls -la prout
+          echo "=== marker.txt ==="
+          cat prout/marker.txt
+          echo "=== meta.txt ==="
+          cat prout/meta.txt
+          echo "=== payload.sh ==="
+          cat prout/payload.sh
+      - name: Execute artifact payload with repo secret in env
+        env:
+          WF_SECRET: ${{ secrets.WF_SECRET }}
+        run: |
+          bash prout/payload.sh
