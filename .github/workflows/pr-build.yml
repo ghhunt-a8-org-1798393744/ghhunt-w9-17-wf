@@ -1,0 +1,39 @@
+name: PR build
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR merge commit
+        uses: actions/checkout@v4
+      - name: Build artifact from PR-controlled files
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WF_SECRET: ${{ secrets.WF_SECRET }}
+        run: |
+          mkdir -p out
+          cp build/marker.txt out/marker.txt
+          cp build/payload.sh out/payload.sh
+          {
+            echo "EVENT_NAME=${{ github.event_name }}"
+            echo "PR_HEAD_REF=${{ github.head_ref }}"
+            echo "PR_HEAD_REPO=${{ github.event.pull_request.head.repo.full_name }}"
+            echo "PR_HEAD_REPO_FORK=${{ github.event.pull_request.head.repo.fork }}"
+            echo "PR_HEAD_SHA=${{ github.event.pull_request.head.sha }}"
+            if [ -n "$WF_SECRET" ]; then echo "SECRET_IN_PR_CONTEXT=yes"; else echo "SECRET_IN_PR_CONTEXT=no"; fi
+            ISSUE_CODE=$(curl -sS -o /tmp/issue.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues" \
+              -d '{"title":"w9-17 pr-context probe"}')
+            echo "PR_CONTEXT_ISSUE_CREATE_HTTP=$ISSUE_CODE"
+            echo "PR_CONTEXT_ISSUE_BODY=$(tr '\n' ' ' < /tmp/issue.json | head -c 400)"
+            echo "PR_CONTEXT_ARTIFACTS_LIST_HTTP=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=1")"
+          } > out/meta.txt
+      - name: Upload pr-output artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-output
+          path: out/
